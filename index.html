@@ -553,7 +553,7 @@ function chip(p){
     b.appendChild(bd);
     b.setAttribute('aria-label', p.name + ', schon ' + ex.qty + ' auf dem Zettel');
   }
-  b.addEventListener('click', () => { if (editMode) openEdit(p); else openSheet(p); });
+  b.addEventListener('click', () => { openSheet(p); });
   const st = el('button', 'star' + (p.fav ? ' fav' : ''), p.fav ? '★' : '☆'); st.type = 'button';
   st.setAttribute('aria-label', p.name + (p.fav ? ' aus den Favoriten entfernen' : ' zu den Favoriten hinzufügen'));
   st.addEventListener('click', () => toggleFav(p));
@@ -619,7 +619,7 @@ function renderArtikel(root){
     sw.appendChild(cx);
   }
   root.appendChild(sw);
-  if (editMode) root.appendChild(el('p', 'hint', 'Tippe einen Artikel an, um ihn umzubenennen, zu verschieben oder zu löschen. Kategorien bearbeitest du mit dem eigenen Button über der ersten Kategorie.'));
+  if (editMode) root.appendChild(el('p', 'hint', 'Tippe einen Artikel an, um ihn zum Zettel hinzuzufügen. Dort kannst du ihn auch umbenennen, verschieben oder löschen.'));
   const q = queryText.trim().toLowerCase();
   const qShown = queryText.trim();
   const tg = el('button', 'bigbtn', editMode ? 'Fertig' : (qShown ? 'Neu anlegen: „' + qShown + '“' : 'Artikel anlegen/bearbeiten')); tg.type = 'button'; tg.id = 'togglenew';
@@ -647,7 +647,7 @@ function renderArtikel(root){
       const price = pi.value.trim() === '' ? null : parsePrice(pi.value);
       write(() => addDoc(collection(fdb, 'products'), {name, cat: cs.value, uses: 0, price}));
       openCats[cs.value] = true; toast('„' + name + '“ angelegt');
-      lastCat = cs.value; ni.value = ''; pi.value = ''; setTimeout(() => { const n = $('pname'); if (n) n.focus({preventScroll: true}); }, 80);
+      lastCat = cs.value; if (document.activeElement) document.activeElement.blur(); editMode = false; queryText = name; render(); window.scrollTo(0, 0);
     });
     root.appendChild(f);
   }
