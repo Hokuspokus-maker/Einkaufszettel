@@ -330,7 +330,7 @@ let ready = {items: false, products: false};
 let zorder = [], dragging = false, dragPending = false;
 let view = 'zettel', queryText = '', editMode = false, catEdit = false, openCats = {};
 let lastCat = '', prefillName = '', favCustom = false, favSort = false;
-let sel = null, selQty = 1, askYes = null, toastTimer = null;
+let sel = null, selItem = null, selQty = 1, askYes = null, toastTimer = null;
 let fdb = null, auth = null, unsubs = [], seeding = false, userEmail = '';
 
 function el(tag, cls, text){ const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -389,7 +389,8 @@ function itemRow(it, pm){
   if (pp != null) lab.appendChild(el('small', '', (it.qty > 1 ? it.qty + ' × ' + fmt(pp) + ' = ' + fmt(pp * it.qty) : fmt(pp))));
   const del = el('button', 'del', '×'); del.type = 'button'; del.setAttribute('aria-label', it.text + ' löschen');
   const toggle = () => write(() => updateDoc(D('items/' + it.id), {done: !it.done}));
-  chk.addEventListener('click', toggle); lab.addEventListener('click', toggle);
+  chk.addEventListener('click', toggle);
+  lab.addEventListener('click', () => { const pr0 = it.pid && prodById()[it.pid]; if (!it.done && pr0) openSheet(pr0, it); else toggle(); });
   del.addEventListener('click', () => confirmTrash([it]));
   li.append(chk, lab);
   if (!it.done){
@@ -833,38 +834,40 @@ function syncSheetFav(){
   b.classList.toggle('fav', !!(cur && cur.fav));
 }
 $('sheetfav').addEventListener('click', () => { if (!sel) return; const cur = products.find((x) => x.id === sel.id); if (cur) toggleFav(cur); });
-function openSheet(p){
-  sel = p; selQty = 1;
+function openSheet(p, editIt){
+  sel = p; selItem = editIt || null; selQty = editIt ? editIt.qty : 1;
+  $('confirm').textContent = editIt ? 'Speichern' : 'Hinzufügen';
   $('sheetname').value = p.name;
   const sc = $('sheetcatsel'); sc.textContent = '';
   cats().forEach((c) => { const o = el('option', '', c); o.value = c; sc.appendChild(o); });
   sc.value = p.cat;
   syncSheetFav();
-  $('qtyout').textContent = '1';
-  $('notein').value = '';
+  $('qtyout').textContent = String(selQty);
+  $('notein').value = editIt ? (editIt.note || '') : '';
   $('pricein').value = p.price != null ? String(p.price).replace('.', ',') : '';
   const ex = itemByPid[p.id], a = $('already');
-  if (ex && !ex.done){ a.hidden = false; a.textContent = 'Schon auf dem Zettel: ' + ex.qty + '×. Die neue Menge wird dazugerechnet.'; }
+  if (!editIt && ex && !ex.done){ a.hidden = false; a.textContent = 'Schon auf dem Zettel: ' + ex.qty + '×. Die neue Menge wird dazugerechnet.'; }
   else a.hidden = true;
   $('sheetwrap').hidden = false;
   $('plus').focus();
 }
-function closeSheet(){ $('sheetwrap').hidden = true; sel = null; }
+function closeSheet(){ $('sheetwrap').hidden = true; sel = null; selItem = null; }
 $('plus').addEventListener('click', () => { selQty = Math.min(99, selQty + 1); $('qtyout').textContent = selQty; });
 $('minus').addEventListener('click', () => { selQty = Math.max(1, selQty - 1); $('qtyout').textContent = selQty; });
 $('cancel').addEventListener('click', closeSheet);
 $('sheetwrap').addEventListener('click', (ev) => { if (ev.target === $('sheetwrap')) closeSheet(); });
 $('confirm').addEventListener('click', () => {
   const p = sel; if (!p) return;
-  const note = $('notein').value.trim(), qty = selQty;
+  const note = $('notein').value.trim(), qty = selQty, isEdit = !!selItem;
   const nm = $('sheetname').value.trim().slice(0, 40) || p.name, ct = $('sheetcatsel').value || p.cat;
   if (nm.toLowerCase() !== p.name.toLowerCase() && products.some((o) => o.id !== p.id && o.name.toLowerCase() === nm.toLowerCase())){ toast('Diesen Artikel gibt es schon'); return; }
   const ex = itemByPid[p.id];
   let data;
-  if (ex && !ex.done) data = {text: nm, pid: p.id, qty: ex.qty + qty, note: note || ex.note || '', done: false, ts: ex.ts};
+  if (isEdit && ex && !ex.done) data = {text: nm, pid: p.id, qty, note, done: false, ts: ex.ts};
+  else if (ex && !ex.done) data = {text: nm, pid: p.id, qty: ex.qty + qty, note: note || ex.note || '', done: false, ts: ex.ts};
   else data = {text: nm, pid: p.id, qty, note, done: false, ts: Date.now()};
   const pr = $('pricein').value.trim() === '' ? null : parsePrice($('pricein').value);
-  const upd = {uses: (p.uses || 0) + 1};
+  const upd = isEdit ? {} : {uses: (p.uses || 0) + 1};
   if (nm !== p.name) upd.name = nm;
   if (ct !== p.cat){ upd.cat = ct; lastCat = ct; }
   if (pr !== p.price && ($('pricein').value.trim() === '' || pr != null)) upd.price = pr;
@@ -875,8 +878,8 @@ $('confirm').addEventListener('click', () => {
   }
   closeSheet();
   write(() => setDoc(D('items/p_' + p.id), data));
-  write(() => updateDoc(D('products/' + p.id), upd));
-  toast(data.qty + '× ' + nm + ' auf dem Zettel');
+  if (Object.keys(upd).length) write(() => updateDoc(D('products/' + p.id), upd));
+  toast(isEdit ? '„' + nm + '“ gespeichert' : data.qty + '× ' + nm + ' auf dem Zettel');
 });
 
 document.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', () => $(b.dataset.close).click()));
